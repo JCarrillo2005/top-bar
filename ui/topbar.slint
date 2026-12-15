@@ -37,92 +37,93 @@ export component TopBar inherits Window {
     preferred-width: 800px;
     preferred-height: 32px;
 
-    // Temporary way out while there is no tray icon or settings menu.
-    // Declared first so widgets above it keep their own hover and clicks.
-    TouchArea {
-        pointer-event(event) => {
-            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
-                root.quit-requested();
+    // Right-click anywhere opens a native Windows menu: it is not clipped to
+    // the bar's height, and it wraps the content so every widget gets it.
+    ContextMenuArea {
+        Menu {
+            MenuItem {
+                title: "Close TopBar";
+                activated => { root.quit-requested(); }
             }
         }
-    }
 
-    content := Rectangle {
-        y: root.revealed ? 0px : -8px;
-        opacity: root.revealed ? 1 : 0;
-        animate y { duration: Theme.slow; easing: ease-out-expo; }
-        animate opacity { duration: Theme.slow; easing: ease-out-quad; }
+        content := Rectangle {
+            y: root.revealed ? 0px : -8px;
+            opacity: root.revealed ? 1 : 0;
+            animate y { duration: Theme.slow; easing: ease-out-expo; }
+            animate opacity { duration: Theme.slow; easing: ease-out-quad; }
 
-        // Three invisible boxes, each anchored on its own and built from
-        // fixed-width widgets: nothing in one box can push another around.
+            // Three invisible boxes, each anchored on its own and built from
+            // fixed-width widgets: nothing in one box can push another around.
 
-        // Left box: workspaces will live here.
-        Rectangle {
-            x: Theme.padding;
-            y: (parent.height - self.height) / 2;
-            width: 8px;
-            height: 8px;
-            border-radius: 4px;
-            background: Theme.accent;
-        }
-
-        Timer {
-            interval: 1500ms;
-            running: root.shown-media.active && !root.media.active;
-            triggered => { root.shown-media = root.media; }
-        }
-
-        // Center box: clock and now playing, centered as a unit. With nothing
-        // playing the media slot folds to zero width and the clock glides to
-        // the middle; the slot keeps its fixed width whenever it is open.
-        center := HorizontalLayout {
-            x: (parent.width - self.width) / 2;
-            y: 4px;
-            width: self.preferred-width;
-            height: parent.height - 8px;
-
-            Clock {
-                time: root.time;
-                date: root.date;
-            }
-
+            // Left box: workspaces will live here.
             Rectangle {
-                width: root.shown-media.active ? Theme.gap + media.width : 0px;
-                animate width { duration: Theme.slow; easing: ease-in-out-quart; }
-                clip: true;
+                x: Theme.padding;
+                y: (parent.height - self.height) / 2;
+                width: 8px;
+                height: 8px;
+                border-radius: 4px;
+                background: Theme.accent;
+            }
 
-                media := Media {
-                    x: Theme.gap;
-                    view: root.shown-media;
-                    toggle => { root.media-toggle(); }
-                    next => { root.media-next(); }
-                    previous => { root.media-previous(); }
-                    focus-source => { root.media-focus(); }
+            Timer {
+                interval: 1500ms;
+                running: root.shown-media.active && !root.media.active;
+                triggered => { root.shown-media = root.media; }
+            }
+
+            // Center box: clock and now playing, centered as a unit. With nothing
+            // playing the media slot folds to zero width and the clock glides to
+            // the middle; the slot keeps its fixed width whenever it is open.
+            center := HorizontalLayout {
+                x: (parent.width - self.width) / 2;
+                y: 4px;
+                width: self.preferred-width;
+                height: parent.height - 8px;
+
+                Clock {
+                    time: root.time;
+                    date: root.date;
+                }
+
+                Rectangle {
+                    width: root.shown-media.active ? Theme.gap + media.width : 0px;
+                    animate width { duration: Theme.slow; easing: ease-in-out-quart; }
+                    clip: true;
+
+                    media := Media {
+                        x: Theme.gap;
+                        view: root.shown-media;
+                        toggle => { root.media-toggle(); }
+                        next => { root.media-next(); }
+                        previous => { root.media-previous(); }
+                        focus-source => { root.media-focus(); }
+                    }
                 }
             }
-        }
 
-        // Right box: system usage, anchored to the right edge.
-        HorizontalLayout {
-            x: parent.width - self.width - Theme.padding;
-            y: 4px;
-            width: self.preferred-width;
-            height: parent.height - 8px;
-            spacing: 4px;
+            // Right box: system usage, anchored to the right edge.
+            HorizontalLayout {
+                x: parent.width - self.width - Theme.padding;
+                y: 4px;
+                width: self.preferred-width;
+                height: parent.height - 8px;
+                spacing: 4px;
 
-            Metric {
-                label: "CPU";
-                view: root.cpu;
-            }
+                Metric {
+                    label: "CPU";
+                    view: root.cpu;
+                }
 
-            Metric {
-                label: "RAM";
-                view: root.memory;
-            }
+                Metric {
+                    label: "RAM";
+                    view: root.memory;
+                }
 
-            Metric {
-                label: "GPU";
-                view: root.gpu;
+                Metric {
+                    label: "GPU";
+                    view: root.gpu;
+                }
             }
         }
     }
