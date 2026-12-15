@@ -9,6 +9,8 @@ use std::thread;
 
 use topbar_core::media::{MediaListener, MediaSource, NowPlaying, PlaybackStatus};
 use windows::Foundation::TypedEventHandler;
+
+use crate::app_window;
 use windows::Media::Control::{
     GlobalSystemMediaTransportControlsSession as Session,
     GlobalSystemMediaTransportControlsSessionManager as Manager,
@@ -59,6 +61,15 @@ impl MediaSource for WindowsMedia {
     fn previous(&self) {
         self.command(Session::TrySkipPreviousAsync);
     }
+
+    fn focus_source(&self) {
+        let app_id = self.shared.current().as_ref().map(|watched| watched.app_id.clone());
+        if let Some(app_id) = app_id
+            && !app_window::focus(&app_id)
+        {
+            eprintln!("topbar: no window found for media app {app_id}");
+        }
+    }
 }
 
 /// State shared with the event handlers. Handlers hold a `Weak` to it, so dropping
@@ -83,6 +94,8 @@ impl Drop for WatchedManager {
 
 struct WatchedSession {
     session: Session,
+    /// AppUserModelID of the app that owns the session, read once: it never changes.
+    app_id: String,
     properties_changed: i64,
     playback_changed: i64,
 }
@@ -159,6 +172,7 @@ impl Shared {
         }))?;
 
         Ok(WatchedSession {
+            app_id: session.SourceAppUserModelId()?.to_string(),
             session,
             properties_changed,
             playback_changed,

@@ -38,6 +38,9 @@ pub trait MediaSource {
     fn toggle_play_pause(&self);
     fn next(&self);
     fn previous(&self);
+
+    /// Brings the app that owns the current session to the front.
+    fn focus_source(&self);
 }
 
 #[cfg(test)]

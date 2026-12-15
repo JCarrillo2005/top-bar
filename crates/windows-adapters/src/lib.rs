@@ -1,6 +1,7 @@
 //! Windows adapters for the ports defined in `topbar-core`.
 #![cfg(windows)]
 
+mod app_window;
 pub mod appbar;
 mod gpu;
 pub mod media;

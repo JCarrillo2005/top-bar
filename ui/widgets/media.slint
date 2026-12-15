@@ -2,7 +2,7 @@ import { Theme } from "../theme.slint";
 import { Marquee } from "marquee.slint";
 
 export struct MediaView {
-    // False when nothing is playing.
+    // False when nothing is playing; the bar then folds the widget away.
     active: bool,
     title: string,
     artist: string,
@@ -54,11 +54,13 @@ component IconButton inherits Rectangle {
 
 // Now playing, in a box of fixed width: long titles scroll inside it instead
 // of resizing it. Previous/next fade in on hover in slots that are always reserved.
+// Double-click brings the app that is playing to the front.
 export component Media inherits Rectangle {
     in property <MediaView> view;
     callback toggle();
     callback next();
     callback previous();
+    callback focus-source();
 
     private property <bool> expanded: root.view.active
         && (hover-area.has-hover || prev.hovered || play.hovered || nxt.hovered);
@@ -74,7 +76,7 @@ export component Media inherits Rectangle {
     // Below the controls so the buttons keep their own clicks.
     hover-area := TouchArea {
         enabled: root.view.active;
-        clicked => { root.toggle(); }
+        double-clicked => { root.focus-source(); }
     }
 
     HorizontalLayout {
@@ -110,17 +112,6 @@ export component Media inherits Rectangle {
                 running: root.view.playing;
                 text-color: root.view.playing ? Theme.text : Theme.subtext;
                 opacity: root.view.active ? 1 : 0;
-                animate opacity { duration: Theme.slow; }
-            }
-
-            Text {
-                x: 6px;
-                height: parent.height;
-                text: "Nothing playing";
-                color: Theme.subtext;
-                font-size: 11px;
-                vertical-alignment: center;
-                opacity: root.view.active ? 0 : 1;
                 animate opacity { duration: Theme.slow; }
             }
         }

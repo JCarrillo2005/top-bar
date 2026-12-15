@@ -137,6 +137,8 @@ fn connect_media<M: MediaSource + 'static>(ui: &TopBar, media: M) -> Rc<M> {
     ui.on_media_next(move || source.next());
     let source = Rc::clone(&media);
     ui.on_media_previous(move || source.previous());
+    let source = Rc::clone(&media);
+    ui.on_media_focus(move || source.focus_source());
 
     let weak_ui = ui.as_weak();
     media.watch(Box::new(move |now_playing| {

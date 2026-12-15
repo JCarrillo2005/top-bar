@@ -19,6 +19,17 @@ export component TopBar inherits Window {
     callback media-toggle();
     callback media-next();
     callback media-previous();
+    callback media-focus();
+
+    // What the media slot shows. It holds on to the last track for a moment
+    // after playback ends, so a track change that briefly reports "nothing"
+    // does not fold the slot and unfold it again.
+    private property <MediaView> shown-media;
+    changed media => {
+        if (root.media.active) {
+            root.shown-media = root.media;
+        }
+    }
 
     title: "topbar";
     no-frame: true;
@@ -55,24 +66,39 @@ export component TopBar inherits Window {
             background: Theme.accent;
         }
 
-        // Center box: clock and now playing, centered as a unit.
+        Timer {
+            interval: 1500ms;
+            running: root.shown-media.active && !root.media.active;
+            triggered => { root.shown-media = root.media; }
+        }
+
+        // Center box: clock and now playing, centered as a unit. With nothing
+        // playing the media slot folds to zero width and the clock glides to
+        // the middle; the slot keeps its fixed width whenever it is open.
         center := HorizontalLayout {
             x: (parent.width - self.width) / 2;
             y: 4px;
             width: self.preferred-width;
             height: parent.height - 8px;
-            spacing: Theme.gap;
 
             Clock {
                 time: root.time;
                 date: root.date;
             }
 
-            Media {
-                view: root.media;
-                toggle => { root.media-toggle(); }
-                next => { root.media-next(); }
-                previous => { root.media-previous(); }
+            Rectangle {
+                width: root.shown-media.active ? Theme.gap + media.width : 0px;
+                animate width { duration: Theme.slow; easing: ease-in-out-quart; }
+                clip: true;
+
+                media := Media {
+                    x: Theme.gap;
+                    view: root.shown-media;
+                    toggle => { root.media-toggle(); }
+                    next => { root.media-next(); }
+                    previous => { root.media-previous(); }
+                    focus-source => { root.media-focus(); }
+                }
             }
         }
 
