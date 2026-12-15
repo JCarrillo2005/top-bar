@@ -4,4 +4,5 @@
 //! Platform code lives in adapter crates that implement the ports defined here.
 
 pub mod bar;
+pub mod media;
 pub mod metrics;

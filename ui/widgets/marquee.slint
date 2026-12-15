@@ -1,0 +1,62 @@
+import { Theme } from "../theme.slint";
+
+// Text that scrolls back and forth when it does not fit, pausing at each end.
+//
+// It only animates while `running` and the text actually overflows: every
+// animated frame costs CPU, so short or paused text stays perfectly still.
+export component Marquee inherits Rectangle {
+    in property <string> text;
+    in property <bool> running: true;
+    in property <color> text-color: Theme.text;
+    in property <length> font-size: Theme.font-size;
+
+    private property <length> overflow: max(0px, label.preferred-width - root.width);
+    private property <bool> at-end: false;
+    // 40 px per second: still easy to read, and since the cost is the number of
+    // frames drawn, a quicker pass is cheaper than a slower one.
+    private property <duration> travel: (root.overflow / 1px) * 25ms;
+
+    clip: true;
+
+    // A new track always starts from the beginning.
+    changed text => {
+        root.at-end = false;
+    }
+
+    label := Text {
+        x: root.at-end ? -root.overflow : 0px;
+        width: self.preferred-width;
+        height: parent.height;
+        text: root.text;
+        color: root.text-color;
+        font-size: root.font-size;
+        vertical-alignment: center;
+        animate x { duration: root.travel; easing: ease-in-out-sine; }
+    }
+
+    // Edge fades hint that there is more text on that side.
+    Rectangle {
+        x: 0px;
+        width: 14px;
+        background: @linear-gradient(90deg, Theme.bar-background 0%, transparent 100%);
+        opacity: root.at-end ? 1 : 0;
+        animate opacity { duration: Theme.slow; }
+    }
+
+    Rectangle {
+        x: root.width - self.width;
+        width: 14px;
+        background: @linear-gradient(90deg, transparent 0%, Theme.bar-background 100%);
+        opacity: root.overflow > 0 && !root.at-end ? 1 : 0;
+        animate opacity { duration: Theme.slow; }
+    }
+
+    // Travel time plus a 4 s rest at each end, during which nothing repaints.
+    Timer {
+        interval: root.travel + 4s;
+        running: root.running && root.overflow > 0;
+        triggered => {
+            root.at-end = !root.at-end;
+        }
+    }
+}

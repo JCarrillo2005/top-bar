@@ -1,8 +1,9 @@
 import { Theme } from "theme.slint";
 import { Clock } from "widgets/clock.slint";
 import { Metric, MetricView, MetricLevel } from "widgets/metric.slint";
+import { Media, MediaView } from "widgets/media.slint";
 
-export { MetricView, MetricLevel }
+export { MetricView, MetricLevel, MediaView }
 
 export component TopBar inherits Window {
     // Set by Rust once the bar owns its screen space; drives the entrance animation.
@@ -11,8 +12,12 @@ export component TopBar inherits Window {
     in property <string> date;
     in property <MetricView> cpu;
     in property <MetricView> memory;
+    in property <MediaView> media;
 
     callback quit-requested();
+    callback media-toggle();
+    callback media-next();
+    callback media-previous();
 
     title: "topbar";
     no-frame: true;
@@ -49,16 +54,24 @@ export component TopBar inherits Window {
             background: Theme.accent;
         }
 
-        // Center box: the clock, centered on the screen.
+        // Center box: clock and now playing, centered as a unit.
         center := HorizontalLayout {
             x: (parent.width - self.width) / 2;
             y: 4px;
             width: self.preferred-width;
             height: parent.height - 8px;
+            spacing: Theme.gap;
 
             Clock {
                 time: root.time;
                 date: root.date;
+            }
+
+            Media {
+                view: root.media;
+                toggle => { root.media-toggle(); }
+                next => { root.media-next(); }
+                previous => { root.media-previous(); }
             }
         }
 

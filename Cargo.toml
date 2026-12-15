@@ -17,6 +17,8 @@ raw-window-handle = "0.6"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 ctrlc = "3.4"
 windows = { version = "0.62", features = [
+    "Foundation",
+    "Media_Control",
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
     "Win32_System_SystemInformation",

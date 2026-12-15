@@ -1,8 +1,9 @@
 //! Turns domain readings into what the widgets display.
 
+use topbar_core::media::{NowPlaying, PlaybackStatus};
 use topbar_core::metrics::{Level, MemoryUsage};
 
-use crate::{MetricLevel, MetricView};
+use crate::{MediaView, MetricLevel, MetricView};
 
 const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 
@@ -53,6 +54,26 @@ impl Gauge {
             self.shown = (fraction / Self::STEP).round() * Self::STEP;
         }
         self.shown
+    }
+}
+
+/// Stopped sessions fold the widget away; paused ones stay so you can resume.
+pub fn media_view(now_playing: Option<&NowPlaying>) -> MediaView {
+    let Some(track) = now_playing.filter(|track| track.status != PlaybackStatus::Stopped) else {
+        return MediaView::default();
+    };
+
+    let (title, artist) = if track.title.trim().is_empty() {
+        (track.artist.trim(), "")
+    } else {
+        (track.title.trim(), track.artist.trim())
+    };
+
+    MediaView {
+        active: true,
+        title: title.into(),
+        artist: artist.into(),
+        playing: track.status == PlaybackStatus::Playing,
     }
 }
 
@@ -112,6 +133,58 @@ mod tests {
     #[test]
     fn critical_usage_maps_to_critical_level() {
         assert_eq!(MetricsPresenter::default().cpu(0.95).level, MetricLevel::Critical);
+    }
+
+    fn track(title: &str, artist: &str, status: PlaybackStatus) -> NowPlaying {
+        NowPlaying {
+            title: title.into(),
+            artist: artist.into(),
+            status,
+        }
+    }
+
+    #[test]
+    fn nothing_playing_folds_the_widget() {
+        assert!(!media_view(None).active);
+    }
+
+    #[test]
+    fn stopped_session_folds_the_widget() {
+        let stopped = track("Song", "Band", PlaybackStatus::Stopped);
+
+        assert!(!media_view(Some(&stopped)).active);
+    }
+
+    #[test]
+    fn playing_track_shows_title_and_artist() {
+        let playing = track(" Song ", "Band", PlaybackStatus::Playing);
+
+        let view = media_view(Some(&playing));
+
+        assert!(view.active);
+        assert!(view.playing);
+        assert_eq!(view.title, "Song");
+        assert_eq!(view.artist, "Band");
+    }
+
+    #[test]
+    fn paused_track_stays_visible_to_resume() {
+        let paused = track("Song", "Band", PlaybackStatus::Paused);
+
+        let view = media_view(Some(&paused));
+
+        assert!(view.active);
+        assert!(!view.playing);
+    }
+
+    #[test]
+    fn artist_takes_the_title_slot_when_title_is_missing() {
+        let untitled = track("", "Podcast Show", PlaybackStatus::Playing);
+
+        let view = media_view(Some(&untitled));
+
+        assert_eq!(view.title, "Podcast Show");
+        assert_eq!(view.artist, "");
     }
 
     #[test]

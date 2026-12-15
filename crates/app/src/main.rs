@@ -8,8 +8,9 @@ use std::time::Duration;
 
 use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use topbar_core::bar::{BarSpec, ScreenReserver};
+use topbar_core::media::MediaSource;
 use topbar_core::metrics::MetricsProvider;
-use topbar_windows::{AppBar, AppBarError, WindowsMetrics};
+use topbar_windows::{AppBar, AppBarError, WindowsMedia, WindowsMetrics};
 
 mod presenter;
 
@@ -31,6 +32,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     quit_on_ctrl_c()?;
 
     let ticker = start_ticker(&ui, WindowsMetrics::new()?);
+    let media = connect_media(&ui, WindowsMedia::new());
 
     ui.show()?;
     attach_when_ready(ui.as_weak(), Rc::clone(&app_bar), 0);
@@ -39,7 +41,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Give the screen space back before the window goes away.
     drop(app_bar.take());
-    drop(ticker);
+    drop((ticker, media));
     Ok(())
 }
 
@@ -122,6 +124,26 @@ fn start_ticker(ui: &TopBar, mut metrics: impl MetricsProvider + 'static) -> Tim
     let timer = Timer::default();
     timer.start(TimerMode::Repeated, TICK, refresh);
     timer
+}
+
+/// Media is pushed by events from a background thread and hopped onto the UI thread.
+fn connect_media<M: MediaSource + 'static>(ui: &TopBar, media: M) -> Rc<M> {
+    let media = Rc::new(media);
+
+    let source = Rc::clone(&media);
+    ui.on_media_toggle(move || source.toggle_play_pause());
+    let source = Rc::clone(&media);
+    ui.on_media_next(move || source.next());
+    let source = Rc::clone(&media);
+    ui.on_media_previous(move || source.previous());
+
+    let weak_ui = ui.as_weak();
+    media.watch(Box::new(move |now_playing| {
+        let _ = weak_ui.upgrade_in_event_loop(move |ui| {
+            ui.set_media(presenter::media_view(now_playing.as_ref()));
+        });
+    }));
+    media
 }
 
 /// Ctrl+C must not kill the process before the app bar is unregistered.

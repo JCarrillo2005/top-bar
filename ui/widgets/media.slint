@@ -1,0 +1,128 @@
+import { Theme } from "../theme.slint";
+import { Marquee } from "marquee.slint";
+
+export struct MediaView {
+    // False when nothing is playing.
+    active: bool,
+    title: string,
+    artist: string,
+    playing: bool,
+}
+
+// Icons drawn as paths in a 10x10 box: crisp at any DPI, no icon font needed.
+global Icons {
+    out property <string> play: "M 2 1 L 9 5 L 2 9 Z";
+    out property <string> pause: "M 2 1 L 4 1 L 4 9 L 2 9 Z M 6 1 L 8 1 L 8 9 L 6 9 Z";
+    out property <string> next: "M 1 1 L 6 5 L 1 9 Z M 7 1 L 9 1 L 9 9 L 7 9 Z";
+    out property <string> previous: "M 9 1 L 4 5 L 9 9 Z M 1 1 L 3 1 L 3 9 L 1 9 Z";
+}
+
+// Fixed-size button: hiding it only fades it, so it never shifts its neighbors.
+component IconButton inherits Rectangle {
+    in property <string> icon;
+    in property <bool> shown: true;
+    out property <bool> hovered: touch.has-hover;
+    callback clicked();
+
+    width: 22px;
+    opacity: root.shown ? 1 : 0;
+    animate opacity { duration: Theme.fast; easing: ease-out-quad; }
+
+    border-radius: 4px;
+    background: touch.pressed ? #ffffff2e : touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; easing: ease-out-quad; }
+
+    Path {
+        x: (parent.width - self.width) / 2;
+        y: (parent.height - self.height) / 2;
+        width: 10px;
+        height: 10px;
+        viewbox-x: 0;
+        viewbox-y: 0;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        commands: root.icon;
+        fill: touch.has-hover ? Theme.text : Theme.subtext;
+        animate fill { duration: Theme.fast; }
+    }
+
+    touch := TouchArea {
+        enabled: root.shown;
+        clicked => { root.clicked(); }
+    }
+}
+
+// Now playing, in a box of fixed width: long titles scroll inside it instead
+// of resizing it. Previous/next fade in on hover in slots that are always reserved.
+export component Media inherits Rectangle {
+    in property <MediaView> view;
+    callback toggle();
+    callback next();
+    callback previous();
+
+    private property <bool> expanded: root.view.active
+        && (hover-area.has-hover || prev.hovered || play.hovered || nxt.hovered);
+    private property <string> label: root.view.artist == ""
+        ? root.view.title
+        : root.view.title + "  ·  " + root.view.artist;
+
+    width: 320px;
+    border-radius: 6px;
+    background: root.expanded ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; easing: ease-out-quad; }
+
+    // Below the controls so the buttons keep their own clicks.
+    hover-area := TouchArea {
+        enabled: root.view.active;
+        clicked => { root.toggle(); }
+    }
+
+    HorizontalLayout {
+        padding-left: 4px;
+        padding-right: 10px;
+        spacing: 2px;
+
+        prev := IconButton {
+            icon: Icons.previous;
+            shown: root.expanded;
+            clicked => { root.previous(); }
+        }
+
+        play := IconButton {
+            icon: root.view.playing ? Icons.pause : Icons.play;
+            shown: root.view.active;
+            clicked => { root.toggle(); }
+        }
+
+        nxt := IconButton {
+            icon: Icons.next;
+            shown: root.expanded;
+            clicked => { root.next(); }
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+
+            Marquee {
+                x: 6px;
+                width: parent.width - 6px;
+                text: root.label;
+                running: root.view.playing;
+                text-color: root.view.playing ? Theme.text : Theme.subtext;
+                opacity: root.view.active ? 1 : 0;
+                animate opacity { duration: Theme.slow; }
+            }
+
+            Text {
+                x: 6px;
+                height: parent.height;
+                text: "Nothing playing";
+                color: Theme.subtext;
+                font-size: 11px;
+                vertical-alignment: center;
+                opacity: root.view.active ? 0 : 1;
+                animate opacity { duration: Theme.slow; }
+            }
+        }
+    }
+}

@@ -2,7 +2,9 @@
 #![cfg(windows)]
 
 pub mod appbar;
+pub mod media;
 pub mod metrics;
 
 pub use appbar::{AppBar, AppBarError};
+pub use media::WindowsMedia;
 pub use metrics::WindowsMetrics;
