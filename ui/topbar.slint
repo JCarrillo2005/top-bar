@@ -12,6 +12,7 @@ export component TopBar inherits Window {
     in property <string> date;
     in property <MetricView> cpu;
     in property <MetricView> memory;
+    in property <MetricView> gpu;
     in property <MediaView> media;
 
     callback quit-requested();
@@ -91,6 +92,11 @@ export component TopBar inherits Window {
             Metric {
                 label: "RAM";
                 view: root.memory;
+            }
+
+            Metric {
+                label: "GPU";
+                view: root.gpu;
             }
         }
     }

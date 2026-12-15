@@ -2,6 +2,7 @@
 #![cfg(windows)]
 
 pub mod appbar;
+mod gpu;
 pub mod media;
 pub mod metrics;
 

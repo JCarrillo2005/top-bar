@@ -1,4 +1,4 @@
-//! CPU and memory readings straight from Win32: two cheap calls, no extra crates.
+//! CPU and memory straight from Win32, GPU from performance counters.
 
 use std::mem::size_of;
 
@@ -7,8 +7,11 @@ use windows::Win32::Foundation::FILETIME;
 use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
 use windows::Win32::System::Threading::GetSystemTimes;
 
+use crate::gpu::GpuCounters;
+
 pub struct WindowsMetrics {
     previous_cpu: CpuTimes,
+    gpu: Option<GpuCounters>,
 }
 
 impl WindowsMetrics {
@@ -16,6 +19,7 @@ impl WindowsMetrics {
     pub fn new() -> windows::core::Result<Self> {
         Ok(Self {
             previous_cpu: read_cpu_times()?,
+            gpu: GpuCounters::open(),
         })
     }
 }
@@ -31,6 +35,7 @@ impl MetricsProvider for WindowsMetrics {
         Ok(SystemSnapshot {
             cpu,
             memory: read_memory()?,
+            gpu: self.gpu.as_mut().and_then(GpuCounters::sample),
         })
     }
 }

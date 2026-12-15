@@ -1,10 +1,12 @@
 //! System metrics: what the bar shows about the machine and the port that provides it.
 
 mod cpu;
+mod gpu;
 mod level;
 mod memory;
 
 pub use cpu::{CpuTimes, cpu_usage};
+pub use gpu::{GpuUsage, gpu_utilization};
 pub use level::Level;
 pub use memory::MemoryUsage;
 
@@ -14,6 +16,8 @@ pub struct SystemSnapshot {
     /// CPU busy fraction since the previous sample, in `0.0..=1.0`.
     pub cpu: f32,
     pub memory: MemoryUsage,
+    /// `None` when the machine exposes no GPU counters (VMs, remote sessions).
+    pub gpu: Option<GpuUsage>,
 }
 
 /// Port: reads the current state of the machine.

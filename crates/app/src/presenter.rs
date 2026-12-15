@@ -1,7 +1,7 @@
 //! Turns domain readings into what the widgets display.
 
 use topbar_core::media::{NowPlaying, PlaybackStatus};
-use topbar_core::metrics::{Level, MemoryUsage};
+use topbar_core::metrics::{GpuUsage, Level, MemoryUsage};
 
 use crate::{MediaView, MetricLevel, MetricView};
 
@@ -12,6 +12,7 @@ const GIB: f64 = 1024.0 * 1024.0 * 1024.0;
 pub struct MetricsPresenter {
     cpu_gauge: Gauge,
     memory_gauge: Gauge,
+    gpu_gauge: Gauge,
 }
 
 impl MetricsPresenter {
@@ -31,6 +32,25 @@ impl MetricsPresenter {
             detail: gigabytes(memory).into(),
             gauge: self.memory_gauge.follow(fraction),
             level: level(fraction),
+        }
+    }
+
+    /// Utilization as the value, video memory on hover. Without counters the
+    /// widget keeps its place and shows a dash, so nothing beside it moves.
+    pub fn gpu(&mut self, gpu: Option<GpuUsage>) -> MetricView {
+        let Some(gpu) = gpu else {
+            return MetricView {
+                value: "\u{2014}".into(),
+                detail: "Unavailable".into(),
+                gauge: self.gpu_gauge.follow(0.0),
+                level: MetricLevel::Normal,
+            };
+        };
+        MetricView {
+            value: percent(gpu.utilization).into(),
+            detail: gigabytes(gpu.memory).into(),
+            gauge: self.gpu_gauge.follow(gpu.utilization),
+            level: level(gpu.utilization),
         }
     }
 }
@@ -128,6 +148,32 @@ mod tests {
         assert_eq!(view.value, "75%");
         assert_eq!(view.detail, "12.0 / 16.0 GB");
         assert_eq!(view.level, MetricLevel::High);
+    }
+
+    #[test]
+    fn gpu_shows_utilization_and_video_memory_on_hover() {
+        let gpu = GpuUsage {
+            utilization: 0.92,
+            memory: MemoryUsage {
+                used: 1024 * 1024 * 1024,
+                total: 4 * 1024 * 1024 * 1024,
+            },
+        };
+
+        let view = MetricsPresenter::default().gpu(Some(gpu));
+
+        assert_eq!(view.value, "92%");
+        assert_eq!(view.detail, "1.0 / 4.0 GB");
+        assert_eq!(view.level, MetricLevel::Critical);
+    }
+
+    #[test]
+    fn missing_gpu_keeps_the_widget_with_a_dash() {
+        let view = MetricsPresenter::default().gpu(None);
+
+        assert_eq!(view.value, "\u{2014}");
+        assert_eq!(view.gauge, 0.0);
+        assert_eq!(view.level, MetricLevel::Normal);
     }
 
     #[test]

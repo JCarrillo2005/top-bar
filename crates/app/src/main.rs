@@ -114,6 +114,7 @@ fn start_ticker(ui: &TopBar, mut metrics: impl MetricsProvider + 'static) -> Tim
                 Ok(snapshot) => {
                     ui.set_cpu(presenter.cpu(snapshot.cpu));
                     ui.set_memory(presenter.memory(snapshot.memory));
+                    ui.set_gpu(presenter.gpu(snapshot.gpu));
                 }
                 Err(err) => eprintln!("topbar: could not read metrics: {err}"),
             }
