@@ -8,14 +8,14 @@ use windows::Win32::UI::Shell::{
     RemoveWindowSubclass, SetWindowSubclass,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
-    GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT,
-    SW_HIDE, SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SetWindowLongPtrW,
+    GWL_EXSTYLE, GetWindowLongPtrW, HWND_BOTTOM, HWND_TOPMOST, MA_NOACTIVATE, STYLESTRUCT, SW_HIDE,
+    SW_SHOWNOACTIVATE, SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOSIZE, SWP_NOZORDER, SetWindowLongPtrW,
     SetWindowPos, ShowWindow, WINDOWPOS, WM_ACTIVATE, WM_DPICHANGED, WM_MOUSEACTIVATE,
     WM_NCDESTROY, WM_STYLECHANGING, WM_WINDOWPOSCHANGED, WM_WINDOWPOSCHANGING, WS_EX_APPWINDOW,
-    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW,
+    WS_EX_NOACTIVATE, WS_EX_TOOLWINDOW, WS_EX_TOPMOST,
 };
 
-use super::{AppBarError, State, shell};
+use super::{AppBarError, State, fullscreen, monitor, shell};
 
 const SUBCLASS_ID: usize = 0x7470_6261; // "tpba"
 
@@ -30,10 +30,12 @@ pub(super) fn install(state: &State) -> Result<(), AppBarError> {
     let ref_data = state as *const State as usize;
     // SAFETY: `state` lives in a Box owned by AppBar, which removes the subclass before freeing it.
     unsafe { SetWindowSubclass(state.hwnd, Some(subclass_proc), SUBCLASS_ID, ref_data) }.ok()?;
+    fullscreen::watch_foreground(state);
     Ok(())
 }
 
 pub(super) fn uninstall(state: &State) {
+    fullscreen::stop_watching(state);
     // SAFETY: removing a subclass that may already be gone is harmless.
     unsafe {
         let _ = RemoveWindowSubclass(state.hwnd, Some(subclass_proc), SUBCLASS_ID);
@@ -69,7 +71,26 @@ pub(super) fn move_to(state: &State, rect: Rect) -> windows::core::Result<()> {
     result
 }
 
-/// Steps behind full-screen apps and comes back on top when they close.
+/// Puts the bar behind a full-screen app in front, or back on top of everything else.
+///
+/// Also repairs the bar when something else took its always-on-top away.
+pub(super) fn refresh_z_order(state: &State) {
+    let Ok((monitor, _)) = monitor::primary() else {
+        return;
+    };
+    let full_screen = fullscreen::foreground_is_full_screen(state.hwnd, monitor);
+    let changed = state.full_screen.replace(full_screen) != full_screen;
+    if changed || (!full_screen && !is_topmost(state.hwnd)) {
+        set_topmost(state.hwnd, !full_screen);
+    }
+}
+
+fn is_topmost(hwnd: HWND) -> bool {
+    // SAFETY: plain call on a valid window handle.
+    let ex_style = unsafe { GetWindowLongPtrW(hwnd, GWL_EXSTYLE) } as u32;
+    ex_style & WS_EX_TOPMOST.0 != 0
+}
+
 fn set_topmost(hwnd: HWND, topmost: bool) {
     let insert_after = if topmost { HWND_TOPMOST } else { HWND_BOTTOM };
     // SAFETY: plain call on a valid window handle.
@@ -86,12 +107,13 @@ fn set_topmost(hwnd: HWND, topmost: bool) {
     }
 }
 
-fn on_shell_notification(state: &State, code: u32, flag: bool) {
+fn on_shell_notification(state: &State, code: u32) {
     match code {
         ABN_POSCHANGED => {
             let _ = shell::place(state);
         }
-        ABN_FULLSCREENAPP => set_topmost(state.hwnd, !flag),
+        // Only a hint: see `fullscreen` for why the bar checks for itself.
+        ABN_FULLSCREENAPP => refresh_z_order(state),
         _ => {}
     }
 }
@@ -108,7 +130,7 @@ unsafe extern "system" fn subclass_proc(
     let state = unsafe { &*(ref_data as *const State) };
 
     if msg == state.callback_msg {
-        on_shell_notification(state, wparam.0 as u32, lparam.0 != 0);
+        on_shell_notification(state, wparam.0 as u32);
         return LRESULT(0);
     }
 
@@ -121,11 +143,17 @@ unsafe extern "system" fn subclass_proc(
     }
 
     match msg {
-        // Immovable: only our own placement may move or resize the bar.
+        // Immovable: only our own placement may move or resize the bar. And
+        // always on top: nobody else may push it down, unless a full-screen
+        // app is in front (then the bar put itself at the bottom).
         WM_WINDOWPOSCHANGING if !state.placing.get() => {
             // SAFETY: for this message lParam points to a valid WINDOWPOS.
             let pos = unsafe { &mut *(lparam.0 as *mut WINDOWPOS) };
             pos.flags = pos.flags | SWP_NOMOVE | SWP_NOSIZE;
+            let reorders = (pos.flags & SWP_NOZORDER).0 == 0;
+            if reorders && !state.full_screen.get() && pos.hwndInsertAfter != HWND_TOPMOST {
+                pos.hwndInsertAfter = HWND_TOPMOST;
+            }
         }
         // Keep the bar styles even if the toolkit rewrites them.
         WM_STYLECHANGING if wparam.0 as i32 == GWL_EXSTYLE.0 => {

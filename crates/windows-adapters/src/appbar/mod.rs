@@ -4,6 +4,7 @@
 //! so maximized and snapped windows stop at the bar instead of covering it.
 //! See <https://learn.microsoft.com/windows/win32/shell/application-desktop-toolbars>.
 
+mod fullscreen;
 mod monitor;
 mod shell;
 mod window;
@@ -15,6 +16,7 @@ use std::fmt;
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
 use topbar_core::bar::{BarSpec, Rect, ScreenReserver};
 use windows::Win32::Foundation::HWND;
+use windows::Win32::UI::Accessibility::HWINEVENTHOOK;
 use windows::Win32::UI::WindowsAndMessaging::RegisterWindowMessageW;
 use windows::core::w;
 
@@ -31,6 +33,9 @@ struct State {
     rect: Cell<Rect>,
     registered: Cell<bool>,
     placing: Cell<bool>,
+    /// A full-screen app is in front: the bar sits behind it instead of on top.
+    full_screen: Cell<bool>,
+    foreground_hook: Cell<HWINEVENTHOOK>,
 }
 
 /// A window registered with the shell as a top app bar.
@@ -61,6 +66,8 @@ impl AppBar {
             rect: Cell::new(Rect::default()),
             registered: Cell::new(false),
             placing: Cell::new(false),
+            full_screen: Cell::new(false),
+            foreground_hook: Cell::new(HWINEVENTHOOK::default()),
         });
 
         window::install(&state)?;
