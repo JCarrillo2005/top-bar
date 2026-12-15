@@ -1,0 +1,11 @@
+[package]
+name = "topbar-windows"
+description = "Windows implementations of the topbar-core ports."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+topbar-core.workspace = true
+raw-window-handle.workspace = true
+windows.workspace = true

@@ -1,0 +1,41 @@
+import { Theme } from "theme.slint";
+
+export component TopBar inherits Window {
+    // Set by Rust once the bar owns its screen space; drives the entrance animation.
+    in property <bool> revealed: false;
+
+    callback quit-requested();
+
+    title: "topbar";
+    no-frame: true;
+    background: Theme.bar-background;
+    preferred-width: 800px;
+    preferred-height: 32px;
+
+    // Temporary way out while there is no tray icon or settings menu.
+    // Declared first so widgets above it keep their own hover and clicks.
+    TouchArea {
+        pointer-event(event) => {
+            if (event.button == PointerEventButton.right && event.kind == PointerEventKind.up) {
+                root.quit-requested();
+            }
+        }
+    }
+
+    content := Rectangle {
+        y: root.revealed ? 0px : -8px;
+        opacity: root.revealed ? 1 : 0;
+        animate y { duration: Theme.slow; easing: ease-out-expo; }
+        animate opacity { duration: Theme.slow; easing: ease-out-quad; }
+
+        // Left box: workspaces will live here.
+        Rectangle {
+            x: Theme.padding;
+            y: (parent.height - self.height) / 2;
+            width: 8px;
+            height: 8px;
+            border-radius: 4px;
+            background: Theme.accent;
+        }
+    }
+}

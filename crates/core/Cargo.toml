@@ -1,0 +1,8 @@
+[package]
+name = "topbar-core"
+description = "Domain model and ports of the top bar. No platform dependencies."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]

@@ -1,0 +1,16 @@
+[package]
+name = "topbar"
+description = "Linux-style status bar for Windows."
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+build = "build.rs"
+
+[dependencies]
+topbar-core.workspace = true
+topbar-windows.workspace = true
+slint.workspace = true
+ctrlc.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true
