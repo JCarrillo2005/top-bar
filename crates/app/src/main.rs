@@ -6,13 +6,19 @@ use std::error::Error;
 use std::rc::Rc;
 use std::time::Duration;
 
-use slint::{ComponentHandle, Timer, Weak};
+use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use topbar_core::bar::{BarSpec, ScreenReserver};
-use topbar_windows::{AppBar, AppBarError};
+use topbar_core::metrics::MetricsProvider;
+use topbar_windows::{AppBar, AppBarError, WindowsMetrics};
+
+mod presenter;
+
+use presenter::MetricsPresenter;
 
 slint::include_modules!();
 
 const BAR: BarSpec = BarSpec { height: 32 };
+const TICK: Duration = Duration::from_secs(1);
 
 fn main() -> Result<(), Box<dyn Error>> {
     select_renderer()?;
@@ -24,6 +30,8 @@ fn main() -> Result<(), Box<dyn Error>> {
     });
     quit_on_ctrl_c()?;
 
+    let ticker = start_ticker(&ui, WindowsMetrics::new()?);
+
     ui.show()?;
     attach_when_ready(ui.as_weak(), Rc::clone(&app_bar), 0);
 
@@ -31,6 +39,7 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     // Give the screen space back before the window goes away.
     drop(app_bar.take());
+    drop(ticker);
     Ok(())
 }
 
@@ -84,6 +93,35 @@ fn reserve(mut bar: AppBar) -> Result<AppBar, AppBarError> {
         rect.top
     );
     Ok(bar)
+}
+
+/// One timer drives every polled widget, so the process wakes up once per second at most.
+fn start_ticker(ui: &TopBar, mut metrics: impl MetricsProvider + 'static) -> Timer {
+    let mut refresh = {
+        let weak_ui = ui.as_weak();
+        let mut presenter = MetricsPresenter::default();
+        move || {
+            let Some(ui) = weak_ui.upgrade() else { return };
+
+            let now = chrono::Local::now();
+            ui.set_time(now.format("%H:%M").to_string().into());
+            ui.set_date(now.format("%a %d %b").to_string().into());
+
+            // On a failed reading keep showing the previous one.
+            match metrics.sample() {
+                Ok(snapshot) => {
+                    ui.set_cpu(presenter.cpu(snapshot.cpu));
+                    ui.set_memory(presenter.memory(snapshot.memory));
+                }
+                Err(err) => eprintln!("topbar: could not read metrics: {err}"),
+            }
+        }
+    };
+    refresh();
+
+    let timer = Timer::default();
+    timer.start(TimerMode::Repeated, TICK, refresh);
+    timer
 }
 
 /// Ctrl+C must not kill the process before the app bar is unregistered.

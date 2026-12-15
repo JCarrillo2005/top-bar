@@ -1,8 +1,16 @@
 import { Theme } from "theme.slint";
+import { Clock } from "widgets/clock.slint";
+import { Metric, MetricView, MetricLevel } from "widgets/metric.slint";
+
+export { MetricView, MetricLevel }
 
 export component TopBar inherits Window {
     // Set by Rust once the bar owns its screen space; drives the entrance animation.
     in property <bool> revealed: false;
+    in property <string> time;
+    in property <string> date;
+    in property <MetricView> cpu;
+    in property <MetricView> memory;
 
     callback quit-requested();
 
@@ -28,6 +36,9 @@ export component TopBar inherits Window {
         animate y { duration: Theme.slow; easing: ease-out-expo; }
         animate opacity { duration: Theme.slow; easing: ease-out-quad; }
 
+        // Three invisible boxes, each anchored on its own and built from
+        // fixed-width widgets: nothing in one box can push another around.
+
         // Left box: workspaces will live here.
         Rectangle {
             x: Theme.padding;
@@ -36,6 +47,38 @@ export component TopBar inherits Window {
             height: 8px;
             border-radius: 4px;
             background: Theme.accent;
+        }
+
+        // Center box: the clock, centered on the screen.
+        center := HorizontalLayout {
+            x: (parent.width - self.width) / 2;
+            y: 4px;
+            width: self.preferred-width;
+            height: parent.height - 8px;
+
+            Clock {
+                time: root.time;
+                date: root.date;
+            }
+        }
+
+        // Right box: system usage, anchored to the right edge.
+        HorizontalLayout {
+            x: parent.width - self.width - Theme.padding;
+            y: 4px;
+            width: self.preferred-width;
+            height: parent.height - 8px;
+            spacing: 4px;
+
+            Metric {
+                label: "CPU";
+                view: root.cpu;
+            }
+
+            Metric {
+                label: "RAM";
+                view: root.memory;
+            }
         }
     }
 }

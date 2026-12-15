@@ -1,0 +1,39 @@
+import { Theme } from "../theme.slint";
+
+// Fixed-width pill: the time cross-fades into the date on hover, in place.
+export component Clock inherits Rectangle {
+    in property <string> time;
+    in property <string> date;
+
+    width: 96px;
+    border-radius: self.height / 2;
+    background: touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; easing: ease-out-quad; }
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.time;
+        color: Theme.text;
+        font-size: Theme.font-size;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        opacity: touch.has-hover ? 0 : 1;
+        animate opacity { duration: Theme.fast; easing: ease-out-quad; }
+    }
+
+    Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.date;
+        color: Theme.text;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+        opacity: touch.has-hover ? 1 : 0;
+        animate opacity { duration: Theme.fast; easing: ease-out-quad; }
+    }
+
+    touch := TouchArea { }
+}

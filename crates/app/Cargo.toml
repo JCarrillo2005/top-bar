@@ -10,6 +10,7 @@ build = "build.rs"
 topbar-core.workspace = true
 topbar-windows.workspace = true
 slint.workspace = true
+chrono.workspace = true
 ctrlc.workspace = true
 
 [build-dependencies]

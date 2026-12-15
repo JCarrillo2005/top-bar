@@ -1,0 +1,100 @@
+import { Theme } from "../theme.slint";
+
+export enum MetricLevel { normal, high, critical }
+
+export struct MetricView {
+    // Short reading, always visible, e.g. "42%".
+    value: string,
+    // Longer reading shown on hover in place of the gauge, e.g. "6.7 / 15.9 GB". Empty for none.
+    detail: string,
+    // Usage in 0..1 drawn by the gauge. Coarser than `value` on purpose:
+    // it only moves (and repaints) on changes you can actually see.
+    gauge: float,
+    level: MetricLevel,
+}
+
+// Label + animated gauge + value, in a box of fixed width so changing digits
+// never shift the widgets around it. The detail cross-fades in on hover.
+export component Metric inherits Rectangle {
+    in property <string> label;
+    in property <MetricView> view;
+
+    private property <color> tone: view.level == MetricLevel.critical
+        ? Theme.critical
+        : view.level == MetricLevel.high ? Theme.warning : Theme.accent;
+    private property <bool> show-detail: touch.has-hover && view.detail != "";
+
+    width: 128px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.hover : transparent;
+    animate background { duration: Theme.fast; easing: ease-out-quad; }
+
+    HorizontalLayout {
+        padding-left: 8px;
+        padding-right: 8px;
+        spacing: 6px;
+
+        Text {
+            width: 26px;
+            text: root.label;
+            color: Theme.subtext;
+            font-size: 11px;
+            font-weight: 600;
+            vertical-alignment: center;
+        }
+
+        Rectangle {
+            horizontal-stretch: 1;
+
+            HorizontalLayout {
+                spacing: 6px;
+                opacity: root.show-detail ? 0 : 1;
+                animate opacity { duration: Theme.fast; easing: ease-out-quad; }
+
+                VerticalLayout {
+                    alignment: center;
+
+                    track := Rectangle {
+                        width: 36px;
+                        height: 4px;
+                        border-radius: 2px;
+                        background: Theme.track;
+
+                        Rectangle {
+                            x: 0px;
+                            width: track.width * max(0, min(1, root.view.gauge));
+                            height: track.height;
+                            border-radius: 2px;
+                            background: root.tone;
+                            animate width { duration: 450ms; easing: ease-out-quart; }
+                            animate background { duration: 400ms; easing: ease-out-quad; }
+                        }
+                    }
+                }
+
+                Text {
+                    horizontal-stretch: 1;
+                    text: root.view.value;
+                    horizontal-alignment: right;
+                    color: Theme.text;
+                    font-size: Theme.font-size;
+                    vertical-alignment: center;
+                }
+            }
+
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: root.view.detail;
+                horizontal-alignment: right;
+                color: Theme.text;
+                font-size: 11px;
+                vertical-alignment: center;
+                opacity: root.show-detail ? 1 : 0;
+                animate opacity { duration: Theme.fast; easing: ease-out-quad; }
+            }
+        }
+    }
+
+    touch := TouchArea { }
+}
