@@ -1,4 +1,4 @@
-//! CPU and memory straight from Win32, GPU from performance counters.
+//! CPU and memory straight from Win32, GPU and temperatures from their own adapters.
 
 use std::mem::size_of;
 
@@ -8,9 +8,11 @@ use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTAT
 use windows::Win32::System::Threading::GetSystemTimes;
 
 use crate::gpu::GpuCounters;
+use crate::temperature::CpuThermometer;
 
 pub struct WindowsMetrics {
     previous_cpu: CpuTimes,
+    cpu_thermometer: Option<CpuThermometer>,
     gpu: Option<GpuCounters>,
 }
 
@@ -19,6 +21,7 @@ impl WindowsMetrics {
     pub fn new() -> windows::core::Result<Self> {
         Ok(Self {
             previous_cpu: read_cpu_times()?,
+            cpu_thermometer: CpuThermometer::open(),
             gpu: GpuCounters::open(),
         })
     }
@@ -34,6 +37,7 @@ impl MetricsProvider for WindowsMetrics {
 
         Ok(SystemSnapshot {
             cpu,
+            cpu_temperature: self.cpu_thermometer.as_mut().and_then(CpuThermometer::sample),
             memory: read_memory()?,
             gpu: self.gpu.as_mut().and_then(GpuCounters::sample),
         })

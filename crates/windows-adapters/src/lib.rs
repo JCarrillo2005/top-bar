@@ -6,6 +6,9 @@ pub mod appbar;
 mod gpu;
 pub mod media;
 pub mod metrics;
+mod pdh;
+pub mod task_manager;
+mod temperature;
 
 pub use appbar::{AppBar, AppBarError};
 pub use media::WindowsMedia;

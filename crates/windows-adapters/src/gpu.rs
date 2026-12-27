@@ -11,13 +11,13 @@
 use std::time::{Duration, Instant};
 
 use topbar_core::metrics::{GpuUsage, MemoryUsage, gpu_utilization};
+use windows::Win32::Foundation::LUID;
 use windows::Win32::Graphics::Dxgi::{CreateDXGIFactory1, DXGI_ADAPTER_FLAG_SOFTWARE, IDXGIFactory1};
-use windows::Win32::System::Performance::{
-    PDH_CSTATUS_NEW_DATA, PDH_CSTATUS_VALID_DATA, PDH_FMT_COUNTERVALUE_ITEM_W, PDH_FMT_DOUBLE, PDH_HCOUNTER,
-    PDH_HQUERY, PDH_MORE_DATA, PdhAddEnglishCounterW, PdhCloseQuery, PdhCollectQueryData,
-    PdhGetFormattedCounterArrayW, PdhOpenQueryW,
-};
+use windows::Win32::System::Performance::PDH_HCOUNTER;
 use windows::core::{PCWSTR, w};
+
+use crate::pdh::Query;
+use crate::temperature::GpuThermometer;
 
 const ENGINE_COUNTER: PCWSTR = w!(r"\GPU Engine(*)\Utilization Percentage");
 const DEDICATED_COUNTER: PCWSTR = w!(r"\GPU Adapter Memory(*)\Dedicated Usage");
@@ -27,44 +27,35 @@ const SHARED_COUNTER: PCWSTR = w!(r"\GPU Adapter Memory(*)\Shared Usage");
 const REFRESH: Duration = Duration::from_millis(1900);
 
 pub struct GpuCounters {
-    query: PDH_HQUERY,
+    query: Query,
     engines: PDH_HCOUNTER,
     memory: PDH_HCOUNTER,
     /// Instance-name prefix of the watched adapter, e.g. `luid_0x00000000_0x0000fa79`.
     adapter: String,
     total_memory: u64,
-    /// Reused between samples: the engine list has a few hundred entries.
-    buffer: Vec<u64>,
+    thermometer: Option<GpuThermometer>,
     last: Option<(Instant, GpuUsage)>,
 }
 
 impl GpuCounters {
     /// `None` when there is no hardware GPU or its counters are missing.
     pub fn open() -> Option<Self> {
-        let (adapter, video_memory) = main_adapter()?;
+        let (luid, video_memory) = main_adapter()?;
 
-        let mut query = PDH_HQUERY::default();
-        // SAFETY: `query` is a valid out-parameter.
-        check(unsafe { PdhOpenQueryW(PCWSTR::null(), 0, &mut query) })?;
-        // From here on, Drop closes the query on every exit path.
-        let mut counters = Self {
+        let query = Query::open()?;
+        let engines = query.add(ENGINE_COUNTER)?;
+        let memory = query.add(video_memory.counter())?;
+        // Utilization is a rate: take the baseline now so the first sample is real.
+        query.collect()?;
+        Some(Self {
             query,
-            engines: PDH_HCOUNTER::default(),
-            memory: PDH_HCOUNTER::default(),
-            adapter,
+            engines,
+            memory,
+            adapter: adapter_prefix(luid.HighPart, luid.LowPart),
             total_memory: video_memory.total(),
-            buffer: Vec::new(),
+            thermometer: GpuThermometer::open(luid),
             last: None,
-        };
-
-        // SAFETY: the query is open and the out-parameters are valid fields.
-        unsafe {
-            check(PdhAddEnglishCounterW(query, ENGINE_COUNTER, 0, &mut counters.engines))?;
-            check(PdhAddEnglishCounterW(query, video_memory.counter(), 0, &mut counters.memory))?;
-            // Utilization is a rate: take the baseline now so the first sample is real.
-            check(PdhCollectQueryData(query))?;
-        }
-        Some(counters)
+        })
     }
 
     pub fn sample(&mut self) -> Option<GpuUsage> {
@@ -79,17 +70,18 @@ impl GpuCounters {
     }
 
     fn collect(&mut self) -> Option<GpuUsage> {
-        // SAFETY: the query stays open for the lifetime of `self`.
-        check(unsafe { PdhCollectQueryData(self.query) })?;
+        self.query.collect()?;
 
-        let engines = read_counter(self.engines, &mut self.buffer)?;
+        let engines = self.query.read(self.engines)?;
         let utilization = gpu_utilization(
             engines
                 .iter()
                 .filter_map(|(instance, percent)| engine_of(instance, &self.adapter).map(|engine| (engine, *percent))),
         );
 
-        let used = read_counter(self.memory, &mut self.buffer)?
+        let used = self
+            .query
+            .read(self.memory)?
             .iter()
             .filter(|(instance, _)| engine_of(instance, &self.adapter).is_some())
             .map(|(_, bytes)| *bytes)
@@ -101,14 +93,8 @@ impl GpuCounters {
                 used: used as u64,
                 total: self.total_memory,
             },
+            temperature: self.thermometer.as_ref().and_then(GpuThermometer::read),
         })
-    }
-}
-
-impl Drop for GpuCounters {
-    fn drop(&mut self) {
-        // SAFETY: closing the query also frees its counters; nothing uses them afterwards.
-        unsafe { PdhCloseQuery(self.query) };
     }
 }
 
@@ -146,7 +132,7 @@ impl VideoMemory {
     }
 }
 
-fn main_adapter() -> Option<(String, VideoMemory)> {
+fn main_adapter() -> Option<(LUID, VideoMemory)> {
     // SAFETY: plain DXGI calls; every returned interface is owned and released by its wrapper.
     unsafe {
         let factory: IDXGIFactory1 = CreateDXGIFactory1().ok()?;
@@ -156,40 +142,10 @@ fn main_adapter() -> Option<(String, VideoMemory)> {
             .filter(|desc| desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE.0 as u32 == 0)
             .max_by_key(|desc| desc.DedicatedVideoMemory)
             .map(|desc| {
-                let luid = desc.AdapterLuid;
                 let memory = VideoMemory::of(desc.DedicatedVideoMemory as u64, desc.SharedSystemMemory as u64);
-                (adapter_prefix(luid.HighPart, luid.LowPart), memory)
+                (desc.AdapterLuid, memory)
             })
     }
-}
-
-/// Every instance of a wildcard counter with its value, from the last collection.
-fn read_counter(counter: PDH_HCOUNTER, buffer: &mut Vec<u64>) -> Option<Vec<(String, f64)>> {
-    let (mut size, mut count) = (0u32, 0u32);
-    // SAFETY: asking for the needed size only; no buffer is written.
-    let status = unsafe { PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, None) };
-    match status {
-        PDH_MORE_DATA => {}
-        0 => return Some(Vec::new()),
-        _ => return None,
-    }
-
-    // Names are stored after the items, so the buffer is sized in bytes;
-    // u64 words keep it aligned for the f64 and pointer fields.
-    buffer.resize((size as usize).div_ceil(8), 0);
-    let items = buffer.as_mut_ptr().cast::<PDH_FMT_COUNTERVALUE_ITEM_W>();
-    // SAFETY: `buffer` holds at least `size` bytes, as PDH asked for.
-    check(unsafe { PdhGetFormattedCounterArrayW(counter, PDH_FMT_DOUBLE, &mut size, &mut count, Some(items)) })?;
-
-    // SAFETY: PDH wrote `count` items, whose names point inside `buffer`.
-    let items = unsafe { std::slice::from_raw_parts(items, count as usize) };
-    let readings = items
-        .iter()
-        .filter(|item| matches!(item.FmtValue.CStatus, PDH_CSTATUS_VALID_DATA | PDH_CSTATUS_NEW_DATA))
-        // SAFETY: valid items carry a double and a NUL-terminated name.
-        .filter_map(|item| unsafe { Some((item.szName.to_string().ok()?, item.FmtValue.Anonymous.doubleValue)) })
-        .collect();
-    Some(readings)
 }
 
 /// How PDH names an adapter in instance names.
@@ -208,10 +164,6 @@ fn engine_of<'a>(instance: &'a str, adapter: &str) -> Option<&'a str> {
         .get(..adapter.len())?
         .eq_ignore_ascii_case(adapter)
         .then_some(engine)
-}
-
-fn check(status: u32) -> Option<()> {
-    (status == 0).then_some(())
 }
 
 #[cfg(test)]

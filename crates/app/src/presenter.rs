@@ -1,7 +1,7 @@
 //! Turns domain readings into what the widgets display.
 
 use topbar_core::media::{NowPlaying, PlaybackStatus};
-use topbar_core::metrics::{GpuUsage, Level, MemoryUsage};
+use topbar_core::metrics::{GpuUsage, Level, MemoryUsage, Temperature};
 
 use crate::{MediaView, MetricLevel, MetricView};
 
@@ -13,15 +13,20 @@ pub struct MetricsPresenter {
     cpu_gauge: Gauge,
     memory_gauge: Gauge,
     gpu_gauge: Gauge,
+    cpu_temperature: TemperatureSlot,
+    gpu_temperature: TemperatureSlot,
 }
 
 impl MetricsPresenter {
-    pub fn cpu(&mut self, fraction: f32) -> MetricView {
+    pub fn cpu(&mut self, fraction: f32, temperature: Option<Temperature>) -> MetricView {
+        let (temperature, temperature_level) = self.cpu_temperature.show(temperature);
         MetricView {
             value: percent(fraction).into(),
             detail: Default::default(),
             gauge: self.cpu_gauge.follow(fraction),
-            level: level(fraction),
+            level: level(Level::from_fraction(fraction)),
+            temperature: temperature.into(),
+            temperature_level,
         }
     }
 
@@ -31,26 +36,50 @@ impl MetricsPresenter {
             value: percent(fraction).into(),
             detail: gigabytes(memory).into(),
             gauge: self.memory_gauge.follow(fraction),
-            level: level(fraction),
+            level: level(Level::from_fraction(fraction)),
+            ..Default::default()
         }
     }
 
     /// Utilization as the value, video memory on hover. Without counters the
     /// widget keeps its place and shows a dash, so nothing beside it moves.
     pub fn gpu(&mut self, gpu: Option<GpuUsage>) -> MetricView {
+        let (temperature, temperature_level) = self.gpu_temperature.show(gpu.and_then(|gpu| gpu.temperature));
         let Some(gpu) = gpu else {
             return MetricView {
                 value: "\u{2014}".into(),
                 detail: "Unavailable".into(),
                 gauge: self.gpu_gauge.follow(0.0),
                 level: MetricLevel::Normal,
+                temperature: temperature.into(),
+                temperature_level,
             };
         };
         MetricView {
             value: percent(gpu.utilization).into(),
             detail: gigabytes(gpu.memory).into(),
             gauge: self.gpu_gauge.follow(gpu.utilization),
-            level: level(gpu.utilization),
+            level: level(Level::from_fraction(gpu.utilization)),
+            temperature: temperature.into(),
+            temperature_level,
+        }
+    }
+}
+
+/// Opens with the first temperature and stays open: a reading that goes missing
+/// later becomes a dash, so nothing beside it moves.
+#[derive(Default)]
+struct TemperatureSlot {
+    open: bool,
+}
+
+impl TemperatureSlot {
+    fn show(&mut self, temperature: Option<Temperature>) -> (String, MetricLevel) {
+        self.open |= temperature.is_some();
+        match temperature {
+            Some(temperature) => (format!("{:.0}°", temperature.celsius()), level(temperature.level())),
+            None if self.open => ("\u{2014}".into(), MetricLevel::Normal),
+            None => (String::new(), MetricLevel::Normal),
         }
     }
 }
@@ -109,8 +138,8 @@ fn gib(bytes: u64) -> f64 {
     bytes as f64 / GIB
 }
 
-fn level(fraction: f32) -> MetricLevel {
-    match Level::from_fraction(fraction) {
+fn level(level: Level) -> MetricLevel {
+    match level {
         Level::Normal => MetricLevel::Normal,
         Level::High => MetricLevel::High,
         Level::Critical => MetricLevel::Critical,
@@ -123,7 +152,7 @@ mod tests {
 
     #[test]
     fn cpu_shows_rounded_percent_without_detail() {
-        let view = MetricsPresenter::default().cpu(0.426);
+        let view = MetricsPresenter::default().cpu(0.426, None);
 
         assert_eq!(view.value, "43%");
         assert_eq!(view.detail, "");
@@ -158,12 +187,14 @@ mod tests {
                 used: 1024 * 1024 * 1024,
                 total: 4 * 1024 * 1024 * 1024,
             },
+            temperature: Temperature::from_celsius(50.2),
         };
 
         let view = MetricsPresenter::default().gpu(Some(gpu));
 
         assert_eq!(view.value, "92%");
         assert_eq!(view.detail, "1.0 / 4.0 GB");
+        assert_eq!(view.temperature, "50°");
         assert_eq!(view.level, MetricLevel::Critical);
     }
 
@@ -178,7 +209,29 @@ mod tests {
 
     #[test]
     fn critical_usage_maps_to_critical_level() {
-        assert_eq!(MetricsPresenter::default().cpu(0.95).level, MetricLevel::Critical);
+        assert_eq!(MetricsPresenter::default().cpu(0.95, None).level, MetricLevel::Critical);
+    }
+
+    #[test]
+    fn temperature_has_its_own_level() {
+        let view = MetricsPresenter::default().cpu(0.10, Temperature::from_celsius(91.4));
+
+        assert_eq!(view.temperature, "91°");
+        assert_eq!(view.temperature_level, MetricLevel::Critical);
+        assert_eq!(view.level, MetricLevel::Normal);
+    }
+
+    #[test]
+    fn without_a_sensor_there_is_no_temperature_slot() {
+        assert_eq!(MetricsPresenter::default().cpu(0.10, None).temperature, "");
+    }
+
+    #[test]
+    fn a_lost_temperature_keeps_its_slot_with_a_dash() {
+        let mut presenter = MetricsPresenter::default();
+        presenter.cpu(0.10, Temperature::from_celsius(57.0));
+
+        assert_eq!(presenter.cpu(0.10, None).temperature, "\u{2014}");
     }
 
     fn track(title: &str, artist: &str, status: PlaybackStatus) -> NowPlaying {

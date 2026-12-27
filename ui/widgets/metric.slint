@@ -11,25 +11,41 @@ export struct MetricView {
     // it only moves (and repaints) on changes you can actually see.
     gauge: float,
     level: MetricLevel,
+    // Always visible, e.g. "57°". Empty when there is no sensor: the widget then has no slot for it.
+    temperature: string,
+    temperature-level: MetricLevel,
 }
 
 // Label + animated gauge + value, in a box of fixed width so changing digits
 // never shift the widgets around it. The detail cross-fades in on hover.
+// The temperature, if any, gets a slot of its own; in compact mode it takes the
+// gauge's place instead, so the box keeps its width. Double-click calls `open`.
 export component Metric inherits Rectangle {
     in property <string> label;
     in property <MetricView> view;
+    in property <bool> compact: false;
+    callback open();
 
-    private property <color> tone: view.level == MetricLevel.critical
-        ? Theme.critical
-        : view.level == MetricLevel.high ? Theme.warning : Theme.accent;
+    pure function tone(level: MetricLevel, normal: color) -> color {
+        return level == MetricLevel.critical ? Theme.critical
+            : level == MetricLevel.high ? Theme.warning : normal;
+    }
+
+    private property <bool> has-temperature: view.temperature != "";
+    private property <color> temperature-tone: tone(view.temperature-level, Theme.subtext);
+    private property <length> slot: root.has-temperature && !root.compact ? 32px : 0px;
+    animate slot { duration: Theme.slow; easing: ease-in-out-quart; }
     private property <bool> show-detail: touch.has-hover && view.detail != "";
 
-    width: 128px;
+    width: 128px + root.slot;
+    clip: true;
     border-radius: 6px;
     background: touch.has-hover ? Theme.hover : transparent;
     animate background { duration: Theme.fast; easing: ease-out-quad; }
 
     HorizontalLayout {
+        x: 0px;
+        width: 128px;
         padding-left: 8px;
         padding-right: 8px;
         spacing: 6px;
@@ -51,7 +67,15 @@ export component Metric inherits Rectangle {
                 opacity: root.show-detail ? 0 : 1;
                 animate opacity { duration: Theme.fast; easing: ease-out-quad; }
 
-                VerticalLayout {
+                if root.compact && root.has-temperature: Text {
+                    width: 36px;
+                    text: root.view.temperature;
+                    color: root.temperature-tone;
+                    font-size: Theme.font-size;
+                    vertical-alignment: center;
+                }
+
+                if !(root.compact && root.has-temperature): VerticalLayout {
                     alignment: center;
 
                     track := Rectangle {
@@ -65,7 +89,7 @@ export component Metric inherits Rectangle {
                             width: track.width * max(0, min(1, root.view.gauge));
                             height: track.height;
                             border-radius: 2px;
-                            background: root.tone;
+                            background: root.tone(root.view.level, Theme.accent);
                             animate width { duration: 450ms; easing: ease-out-quart; }
                             animate background { duration: 400ms; easing: ease-out-quad; }
                         }
@@ -96,5 +120,18 @@ export component Metric inherits Rectangle {
         }
     }
 
-    touch := TouchArea { }
+    if root.has-temperature && !root.compact: Text {
+        x: 120px;
+        width: 32px;
+        height: parent.height;
+        text: root.view.temperature;
+        horizontal-alignment: right;
+        color: root.temperature-tone;
+        font-size: Theme.font-size;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        double-clicked => { root.open(); }
+    }
 }

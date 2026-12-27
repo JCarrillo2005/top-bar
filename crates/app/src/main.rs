@@ -10,7 +10,7 @@ use slint::{ComponentHandle, Timer, TimerMode, Weak};
 use topbar_core::bar::{BarSpec, ScreenReserver};
 use topbar_core::media::MediaSource;
 use topbar_core::metrics::MetricsProvider;
-use topbar_windows::{AppBar, AppBarError, WindowsMedia, WindowsMetrics};
+use topbar_windows::{AppBar, AppBarError, WindowsMedia, WindowsMetrics, task_manager};
 
 mod presenter;
 
@@ -28,6 +28,11 @@ fn main() -> Result<(), Box<dyn Error>> {
 
     ui.on_quit_requested(|| {
         let _ = slint::quit_event_loop();
+    });
+    ui.on_metrics_open(|| {
+        if !task_manager::open() {
+            eprintln!("topbar: could not open Task Manager");
+        }
     });
     quit_on_ctrl_c()?;
 
@@ -112,7 +117,7 @@ fn start_ticker(ui: &TopBar, mut metrics: impl MetricsProvider + 'static) -> Tim
             // On a failed reading keep showing the previous one.
             match metrics.sample() {
                 Ok(snapshot) => {
-                    ui.set_cpu(presenter.cpu(snapshot.cpu));
+                    ui.set_cpu(presenter.cpu(snapshot.cpu, snapshot.cpu_temperature));
                     ui.set_memory(presenter.memory(snapshot.memory));
                     ui.set_gpu(presenter.gpu(snapshot.gpu));
                 }

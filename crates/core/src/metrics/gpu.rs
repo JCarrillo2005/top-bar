@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use super::MemoryUsage;
+use super::{MemoryUsage, Temperature};
 
 /// What the GPU is doing right now.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -9,6 +9,8 @@ pub struct GpuUsage {
     pub utilization: f32,
     /// Dedicated video memory.
     pub memory: MemoryUsage,
+    /// `None` when the driver does not report it.
+    pub temperature: Option<Temperature>,
 }
 
 /// Turns per-process engine readings into one GPU utilization, the way Task Manager does.

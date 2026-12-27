@@ -20,6 +20,11 @@ export component TopBar inherits Window {
     callback media-next();
     callback media-previous();
     callback media-focus();
+    callback metrics-open();
+
+    // Below this width the metrics would run into the media slot if they grew
+    // to fit temperatures, e.g. on a 1080p screen at 150% (1280px).
+    private property <bool> compact: root.width < 1400px;
 
     // What the media slot shows. It holds on to the last track for a moment
     // after playback ends, so a track change that briefly reports "nothing"
@@ -113,16 +118,22 @@ export component TopBar inherits Window {
                 Metric {
                     label: "CPU";
                     view: root.cpu;
+                    compact: root.compact;
+                    open => { root.metrics-open(); }
                 }
 
                 Metric {
                     label: "RAM";
                     view: root.memory;
+                    compact: root.compact;
+                    open => { root.metrics-open(); }
                 }
 
                 Metric {
                     label: "GPU";
                     view: root.gpu;
+                    compact: root.compact;
+                    open => { root.metrics-open(); }
                 }
             }
         }
