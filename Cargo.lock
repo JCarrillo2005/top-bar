@@ -4512,7 +4512,7 @@ checksum = "009dbb7700f11c55ef83aebbe4c0e9cf1f1ac0844bd8d6f00dc38f302026e13a"
 
 [[package]]
 name = "topbar"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "chrono",
  "ctrlc",
@@ -4524,11 +4524,11 @@ dependencies = [
 
 [[package]]
 name = "topbar-core"
-version = "0.2.0"
+version = "0.2.1"
 
 [[package]]
 name = "topbar-windows"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "raw-window-handle",
  "topbar-core",
