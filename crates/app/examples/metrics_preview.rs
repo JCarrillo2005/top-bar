@@ -13,7 +13,7 @@ slint::include_modules!();
 
 /// Long enough for every animation to finish.
 const SETTLE: Duration = Duration::from_millis(1200);
-const WIDTHS: [f32; 3] = [1280.0, 1536.0, 1920.0];
+const WIDTHS: [f32; 4] = [1280.0, 1366.0, 1536.0, 1920.0];
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let out: PathBuf = std::env::args().nth(1).unwrap_or_else(|| ".".into()).into();
@@ -36,7 +36,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let shots = WIDTHS
         .into_iter()
-        .flat_map(|width| ["normal", "hot", "missing"].map(|case| (case, width)))
+        .flat_map(|width| ["normal", "hot", "cpu-only", "missing"].map(|case| (case, width)))
         .collect();
     next(ui.as_weak(), shots, 0, out);
     ui.run()?;
@@ -55,6 +55,10 @@ fn next(weak: slint::Weak<TopBar>, shots: Vec<(&'static str, f32)>, index: usize
         "hot" => (
             metric("100%", 1.0, "100°", MetricLevel::Critical),
             metric("100%", 1.0, "84°", MetricLevel::High),
+        ),
+        "cpu-only" => (
+            metric("100%", 1.0, "100°", MetricLevel::Critical),
+            metric("17%", 0.15, "", MetricLevel::Normal),
         ),
         "missing" => (
             metric("4%", 0.05, "", MetricLevel::Normal),

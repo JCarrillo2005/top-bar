@@ -25,7 +25,7 @@ The installer is not signed, so SmartScreen warns on first run: **More info → 
 | Clock | `HH:MM` in the center. Hover shows the date. |
 | Media | Title and artist of whatever Windows reports as playing (Spotify, browsers, players). Long titles scroll inside a fixed-width box. Hover shows previous/next, and ⏯ plays or pauses. **Double-click** brings the playing app to the front. With nothing playing, the box folds away and only the clock stays. |
 | CPU / RAM / GPU | Usage with a small gauge, in yellow from 70% and red from 90%. Hover shows RAM and video memory in GB. GPU load is read like Task Manager does, so NVIDIA, AMD and Intel all work. Integrated GPUs show shared memory. **Double-click** opens Task Manager, on the start page chosen in its settings. |
-| Temperatures | Next to the CPU and GPU usage, in yellow from 80° and red from 90°. No admin rights needed. On screens narrower than 1400 logical pixels they replace the gauge. Without a sensor they are not shown. |
+| Temperatures | Next to the CPU and GPU usage, in yellow from 80° and red from 90°. No admin rights needed. They replace the gauge on narrow screens: under 1376 logical pixels with both temperatures, 1312 with only one. Without a sensor they are not shown. |
 | Menu | Right-click anywhere: **Close TopBar**. |
 
 Nothing in the bar moves when values change: every widget has a fixed width.

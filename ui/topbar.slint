@@ -22,9 +22,13 @@ export component TopBar inherits Window {
     callback media-focus();
     callback metrics-open();
 
-    // Below this width the metrics would run into the media slot if they grew
-    // to fit temperatures, e.g. on a 1080p screen at 150% (1280px).
-    private property <bool> compact: root.width < 1400px;
+    // Too narrow for the metrics to grow without running into the media slot,
+    // e.g. a 1080p screen at 150% (1280px). The center box takes 212px of each
+    // half and the metrics 404px with their margin, plus an 8px gap; each
+    // temperature slot adds 32px. Both halves count, as the center box is centered.
+    private property <int> temperatures: (root.cpu.temperature != "" ? 1 : 0)
+        + (root.gpu.temperature != "" ? 1 : 0);
+    private property <bool> compact: root.width < 2 * (624px + root.temperatures * 32px);
 
     // What the media slot shows. It holds on to the last track for a moment
     // after playback ends, so a track change that briefly reports "nothing"
