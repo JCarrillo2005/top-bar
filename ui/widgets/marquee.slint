@@ -9,6 +9,8 @@ export component Marquee inherits Rectangle {
     in property <bool> running: true;
     in property <color> text-color: Theme.text;
     in property <length> font-size: Theme.font-size;
+    // The color behind the text, which the edges fade into.
+    in property <color> backdrop: Theme.bar-background;
 
     private property <length> overflow: max(0px, label.preferred-width - root.width);
     private property <bool> at-end: false;
@@ -38,7 +40,7 @@ export component Marquee inherits Rectangle {
     Rectangle {
         x: 0px;
         width: 14px;
-        background: @linear-gradient(90deg, Theme.bar-background 0%, transparent 100%);
+        background: @linear-gradient(90deg, root.backdrop 0%, root.backdrop.with-alpha(0) 100%);
         opacity: root.at-end ? 1 : 0;
         animate opacity { duration: Theme.slow; }
     }
@@ -46,7 +48,7 @@ export component Marquee inherits Rectangle {
     Rectangle {
         x: root.width - self.width;
         width: 14px;
-        background: @linear-gradient(90deg, transparent 0%, Theme.bar-background 100%);
+        background: @linear-gradient(90deg, root.backdrop.with-alpha(0) 0%, root.backdrop 100%);
         opacity: root.overflow > 0 && !root.at-end ? 1 : 0;
         animate opacity { duration: Theme.slow; }
     }

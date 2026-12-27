@@ -110,6 +110,8 @@ export component Media inherits Rectangle {
                 width: parent.width - 6px;
                 text: root.label;
                 running: root.view.playing;
+                backdrop: root.expanded ? Theme.hover-solid : Theme.bar-background;
+                animate backdrop { duration: Theme.fast; easing: ease-out-quad; }
                 text-color: root.view.playing ? Theme.text : Theme.subtext;
                 opacity: root.view.active ? 1 : 0;
                 animate opacity { duration: Theme.slow; }
